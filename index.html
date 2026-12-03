@@ -120,12 +120,12 @@
                 <h1>MUY<span>AMBILI</span></h1>
             </div>
             <ul class="nav-links">
-                <li><a href="#" class="nav-link active" data-page="homePage"><i class="fas fa-home"></i> <span>Accueil</span></a></li>
-                <li><a href="#" class="nav-link" data-page="booksPage"><i class="fas fa-book"></i> <span>Romans</span></a></li>
-                <li><a href="#" class="nav-link" data-page="mangaPage"><i class="fas fa-images"></i> <span>Manga</span></a></li>
-                <li><a href="#" class="nav-link" data-page="articlesPage"><i class="fas fa-newspaper"></i> <span>Articles</span></a></li>
-                <li><a href="#" class="nav-link" data-page="libraryPage"><i class="fas fa-heart"></i> <span>Favoris</span></a></li>
-                <li><a href="#" class="nav-link" data-page="contactPage"><i class="fas fa-envelope"></i> <span>Contact</span></a></li>
+                <li><a href="/" class="nav-link active" data-page="homePage"><i class="fas fa-home"></i> <span>Accueil</span></a></li>
+                <li><a href="/romans" class="nav-link" data-page="booksPage"><i class="fas fa-book"></i> <span>Romans</span></a></li>
+                <li><a href="/mangas" class="nav-link" data-page="mangaPage"><i class="fas fa-images"></i> <span>Manga</span></a></li>
+                <li><a href="/articles" class="nav-link" data-page="articlesPage"><i class="fas fa-newspaper"></i> <span>Articles</span></a></li>
+                <li><a href="/favoris" class="nav-link" data-page="libraryPage"><i class="fas fa-heart"></i> <span>Favoris</span></a></li>
+                <li><a href="/contact" class="nav-link" data-page="contactPage"><i class="fas fa-envelope"></i> <span>Contact</span></a></li>
             </ul>
             <button class="theme-toggle" id="themeToggle">
                 <i class="fas fa-moon"></i>
@@ -193,19 +193,19 @@
             <section id="homePage" class="page active">
                 <div class="section-title">
                     <h2>Romans en Vedette</h2>
-                    <a href="#" class="view-all" data-page="booksPage">Voir Tout</a>
+                    <a href="/romans" class="view-all" data-page="booksPage">Voir Tout</a>
                 </div>
                 <div class="content-grid" id="booksList"></div>
 
                 <div class="section-title">
                     <h2>Mangas Populaires</h2>
-                    <a href="#" class="view-all" data-page="mangaPage">Voir Tout</a>
+                    <a href="/mangas" class="view-all" data-page="mangaPage">Voir Tout</a>
                 </div>
                 <div class="content-grid" id="mangaList"></div>
 
                 <div class="section-title">
                     <h2>Articles Récents</h2>
-                    <a href="#" class="view-all" data-page="articlesPage">Voir Tout</a>
+                    <a href="/articles" class="view-all" data-page="articlesPage">Voir Tout</a>
                 </div>
                 <div class="content-grid" id="articlesList"></div>
             </section>
@@ -378,10 +378,18 @@
                 </div>
                 <div id="searchResults" class="content-grid"></div>
             </section>
+
+            <section id="notFoundPage" class="page">
+                <div class="empty-state">
+                    <i class="fas fa-map-signs" aria-hidden="true"></i>
+                    <h2>Page introuvable</h2>
+                    <p>Cette adresse ne correspond à aucune page MUYAMBILI.</p>
+                    <a class="btn btn-primary view-all" href="/" data-page="homePage">Retour à l’accueil</a>
+                </div>
+            </section>
         </main>
     </div>
 
-    <script src="/js/search.js" defer></script>
-    <script src="/js/app.js" defer></script>
+    <script type="module" src="/js/app.js"></script>
 </body>
 </html>

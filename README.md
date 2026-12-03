@@ -1,18 +1,21 @@
 # MUYAMBILI
 
-MUYAMBILI est une plateforme de lecture en français. L'application principale est servie depuis `index.html`; les ressources d'interface sont dans `css/` et `js/`. Les fonctions serveur Vercel se trouvent dans `api/`.
+MUYAMBILI est une plateforme de lecture en français. L'interface vanilla est compilée par Vite depuis `index.html`, avec ses styles et modules ES dans `css/` et `js/`. Les fonctions serveur Vercel en CommonJS se trouvent dans `api/` et `lib/`.
 
 ## Développement et tests
 
-- Node.js 20 ou plus récent est recommandé pour les fonctions locales.
-- Les tests unitaires sans dépendance s'exécutent avec `node --test`.
+- Node.js 20 ou plus récent et npm sont recommandés.
+- `npm install` installe Vite.
+- `npm run dev` lance le serveur de développement Vite.
+- `npm run build` compile le site dans `dist/` (les PDF locaux en sont exclus).
+- `npm test` lance les tests unitaires.
 - `vercel dev` permet d'exécuter les fonctions API localement ; connectez le CLI à un projet Vercel et configurez les variables ci-dessous dans l'environnement local/Vercel.
 
 ## Configuration des services
 
 ### Supabase
 
-1. Créez un projet Supabase et exécutez [`supabase/schema.sql`](./supabase/schema.sql) dans l'éditeur SQL.
+1. Créez un projet Supabase et exécutez [`supabase/schema.sql`](./supabase/schema.sql) dans l'éditeur SQL. Le catalogue public utilise les tables `works` et `chapters`; seules les œuvres et les chapitres publiés sont exposés par `/api/works`.
 2. Dans **Authentication → Providers → Email**, activez la vérification d'adresse e-mail. Configurez un fournisseur SMTP pour la vérification et la récupération du mot de passe.
 3. Configurez l'URL du site et les URL de redirection autorisées sur l'adresse de déploiement. La récupération utilise `SITE_URL/?reset=1`.
 4. Le script SQL crée le bucket privé `muyambili-pdfs`. Téléversez les chapitres avec ces chemins avant le déploiement :

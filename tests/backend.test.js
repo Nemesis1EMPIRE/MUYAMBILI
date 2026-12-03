@@ -4,6 +4,7 @@ const { setSessionCookie } = require("../lib/backend");
 const loginHandler = require("../api/auth/login");
 const pdfHandler = require("../api/pdf");
 const contactHandler = require("../api/contact");
+const worksHandler = require("../api/works");
 const favoriteHandler = require("../api/favorites");
 const ratingHandler = require("../api/rating");
 const readingHandler = require("../api/reading");
@@ -151,6 +152,22 @@ test("authenticated PDF requests are proxied from the private storage bucket", a
         if (target.endsWith("/auth/v1/user")) {
             return fetchResponse({ id: "reader-1", email: "reader@example.com", user_metadata: {} });
         }
+        if (target.includes("/rest/v1/works?")) {
+            return fetchResponse([{
+                id: "b1",
+                slug: "plumes-brulees",
+                type: "roman",
+                status: "published"
+            }]);
+        }
+        if (target.includes("/rest/v1/chapters?")) {
+            return fetchResponse([{
+                id: "chapter-1",
+                title: "Poème",
+                chapter_order: 1,
+                storage_path: "b1/chapter-1.pdf"
+            }]);
+        }
         if (options.method === "POST" && target.includes("/storage/v1/object/sign/")) {
             return fetchResponse({
                 signedURL: "/object/sign/muyambili-pdfs/b1/chapter-1.pdf?token=short-lived"
@@ -180,6 +197,72 @@ test("authenticated PDF requests are proxied from the private storage bucket", a
         assert.equal(res.headers["Accept-Ranges"], "bytes");
         assert.equal(privateStorageUrl, "https://example.supabase.co/storage/v1/object/sign/muyambili-pdfs/b1/chapter-1.pdf?token=short-lived");
         assert.deepEqual(res.body, pdfBytes);
+    } finally {
+        global.fetch = originalFetch;
+    }
+});
+
+test("public catalogue returns only published work and chapter fields", async () => {
+    const originalFetch = global.fetch;
+    global.fetch = async url => {
+        const target = String(url);
+        if (target.includes("/rest/v1/works?")) {
+            assert.match(target, /status=eq\.published/);
+            return fetchResponse([{
+                id: "b1",
+                slug: "plumes-brulees",
+                type: "roman",
+                title: "Plumes Brûlées",
+                author: "Dr DOOM",
+                genre: "Poésie",
+                cover: "/assets/images/plume.png",
+                description: "Une description.",
+                status: "published",
+                created_at: "2026-01-01T00:00:00.000Z"
+            }]);
+        }
+        if (target.includes("/rest/v1/chapters?")) {
+            assert.match(target, /is_published=eq\.true/);
+            return fetchResponse([{
+                id: "chapter-1",
+                work_id: "b1",
+                title: "Poème",
+                chapter_order: 1,
+                storage_path: "b1/chapter-1.pdf"
+            }]);
+        }
+        throw new Error(`Unexpected request: ${target}`);
+    };
+    try {
+        const res = responseStub();
+        await worksHandler({ method: "GET", query: {} }, res);
+        assert.equal(res.statusCode, 200);
+        assert.deepEqual(res.body.works[0], {
+            id: "b1",
+            slug: "plumes-brulees",
+            type: "roman",
+            title: "Plumes Brûlées",
+            author: "Dr DOOM",
+            genre: "Poésie",
+            cover: "/assets/images/plume.png",
+            description: "Une description.",
+            chapters: [{ id: "chapter-1", title: "Poème", order: 1 }]
+        });
+        assert.equal(JSON.stringify(res.body).includes("storage_path"), false);
+    } finally {
+        global.fetch = originalFetch;
+    }
+});
+
+test("catalogue rejects invalid filters before querying Supabase", async () => {
+    const originalFetch = global.fetch;
+    global.fetch = () => {
+        throw new Error("Invalid filters must not query Supabase");
+    };
+    try {
+        const res = responseStub();
+        await worksHandler({ method: "GET", query: { type: "unknown" } }, res);
+        assert.equal(res.statusCode, 400);
     } finally {
         global.fetch = originalFetch;
     }

@@ -1,5 +1,5 @@
 const { config, method, numericValue, respond } = require("../lib/backend");
-const { getChapter, isValidItemId } = require("../lib/catalog");
+const { getPublishedChapter, getPublishedWork, isValidItemId } = require("../lib/catalog");
 
 module.exports = async function handler(req, res) {
     if (!method(req, res, ["GET"])) return;
@@ -7,10 +7,14 @@ module.exports = async function handler(req, res) {
     if (!isValidItemId(itemId)) return respond(res, 400, { error: "Œuvre invalide." });
     const rawChapter = req.query?.chapterIndex;
     const chapterIndex = rawChapter === undefined ? null : numericValue(rawChapter);
-    if (rawChapter !== undefined && (chapterIndex === null || !getChapter(itemId, chapterIndex))) {
+    if (rawChapter !== undefined && chapterIndex === null) {
         return respond(res, 400, { error: "Chapitre invalide." });
     }
     try {
+        if (!await getPublishedWork(itemId)) return respond(res, 404, { error: "Œuvre introuvable." });
+        if (chapterIndex !== null && !await getPublishedChapter(itemId, chapterIndex)) {
+            return respond(res, 400, { error: "Chapitre invalide." });
+        }
         const { url, serviceKey } = config();
         const chapterFilter = chapterIndex === null ? "" : `&chapter_index=eq.${chapterIndex}`;
         const response = await fetch(

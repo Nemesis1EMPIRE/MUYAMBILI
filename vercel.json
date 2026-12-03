@@ -1,4 +1,18 @@
 {
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/romans", "destination": "/index.html" },
+    { "source": "/mangas", "destination": "/index.html" },
+    { "source": "/articles", "destination": "/index.html" },
+    { "source": "/favoris", "destination": "/index.html" },
+    { "source": "/contact", "destination": "/index.html" },
+    { "source": "/recherche", "destination": "/index.html" },
+    { "source": "/connexion", "destination": "/index.html" },
+    { "source": "/inscription", "destination": "/index.html" },
+    { "source": "/oeuvre/:slug", "destination": "/index.html" },
+    { "source": "/lire/:slug/:chapter", "destination": "/index.html" }
+  ],
   "headers": [
     {
       "source": "/(.*)",

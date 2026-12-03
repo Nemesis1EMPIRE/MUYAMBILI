@@ -6,7 +6,7 @@ const {
     respond,
     serviceRequest
 } = require("../lib/backend");
-const { isValidItemId } = require("../lib/catalog");
+const { getPublishedWork, isValidItemId } = require("../lib/catalog");
 
 module.exports = async function handler(req, res) {
     if (!method(req, res, ["GET", "POST"])) return;
@@ -27,6 +27,7 @@ module.exports = async function handler(req, res) {
         if (!isValidItemId(itemId) || !Number.isInteger(rating) || rating < 1 || rating > 5) {
             return respond(res, 400, { error: "Note invalide." });
         }
+        if (!await getPublishedWork(itemId)) return respond(res, 404, { error: "Œuvre introuvable." });
         await serviceRequest("/rest/v1/ratings", {
             method: "POST",
             headers: { Prefer: "resolution=merge-duplicates,return=minimal" },

@@ -5,7 +5,7 @@ const {
     respond,
     serviceRequest
 } = require("../lib/backend");
-const { isValidItemId } = require("../lib/catalog");
+const { getPublishedWork, isValidItemId } = require("../lib/catalog");
 
 module.exports = async function handler(req, res) {
     if (!method(req, res, ["GET", "PUT"])) return;
@@ -26,6 +26,7 @@ module.exports = async function handler(req, res) {
             return respond(res, 400, { error: "Favori invalide." });
         }
         if (favorite) {
+            if (!await getPublishedWork(itemId)) return respond(res, 404, { error: "Œuvre introuvable." });
             await serviceRequest("/rest/v1/favorites", {
                 method: "POST",
                 headers: { Prefer: "resolution=merge-duplicates,return=minimal" },

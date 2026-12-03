@@ -6,7 +6,7 @@ const {
     respond,
     serviceRequest
 } = require("../lib/backend");
-const { getChapter, isValidItemId } = require("../lib/catalog");
+const { getPublishedChapter, isValidItemId } = require("../lib/catalog");
 
 module.exports = async function handler(req, res) {
     if (!method(req, res, ["GET", "POST"])) return;
@@ -24,9 +24,12 @@ module.exports = async function handler(req, res) {
         const { itemId } = req.body || {};
         const chapterIndex = numericValue(req.body?.chapterIndex);
         const pageNumber = numericValue(req.body?.pageNumber);
-        if (!isValidItemId(itemId) || chapterIndex === null || !getChapter(itemId, chapterIndex) ||
+        if (!isValidItemId(itemId) || chapterIndex === null ||
             pageNumber === null || pageNumber < 1 || pageNumber > 10000) {
             return respond(res, 400, { error: "Progression de lecture invalide." });
+        }
+        if (!await getPublishedChapter(itemId, chapterIndex)) {
+            return respond(res, 404, { error: "Chapitre introuvable." });
         }
 
         const userId = session.user.id;

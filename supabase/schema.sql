@@ -1,3 +1,48 @@
+create table if not exists public.works (
+    id text primary key check (id ~ '^[a-z0-9][a-z0-9-]{0,79}$'),
+    slug text not null unique check (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
+    type text not null check (type in ('roman', 'manga', 'article')),
+    title text not null,
+    author text not null,
+    genre text not null,
+    cover text not null,
+    description text not null,
+    status text not null default 'draft' check (status in ('draft', 'published')),
+    created_at timestamptz not null default now()
+);
+
+create table if not exists public.chapters (
+    id uuid primary key default gen_random_uuid(),
+    work_id text not null references public.works(id) on delete cascade,
+    title text not null,
+    chapter_order integer not null check (chapter_order >= 1),
+    storage_path text not null,
+    is_published boolean not null default false,
+    created_at timestamptz not null default now(),
+    unique (work_id, chapter_order)
+);
+
+insert into public.works (id, slug, type, title, author, genre, cover, description, status)
+values
+    ('b1', 'plumes-brulees', 'roman', 'Plumes Brûlées', 'Dr DOOM', 'Poésie',
+     '/assets/images/plume.png',
+     'Alfred de Musset, Louis Aragon, Albert Camus, Victor Hugo, de grands amoureux de l''amour mais qui ne l''ont jamais connu. Dans leurs écrits, ils présentaient l''amour comme quelque chose de magique entre deux personnes, mais leurs vies...',
+     'published'),
+    ('b2', 'etrange-sens', 'roman', 'Étrange sens', 'Dr DOOM', 'Poésie',
+     '/assets/images/DOOM.png',
+     'Les sentiments amoureux sont la réaction que DOOM n''a jamais pu comprendre.',
+     'published')
+on conflict (id) do nothing;
+
+insert into public.chapters (work_id, title, chapter_order, storage_path, is_published)
+values
+    ('b1', 'Poème', 1, 'b1/chapter-1.pdf', true),
+    ('b2', 'Poème', 1, 'b2/chapter-1.pdf', true)
+on conflict (work_id, chapter_order) do update
+set title = excluded.title,
+    storage_path = excluded.storage_path,
+    is_published = excluded.is_published;
+
 create table if not exists public.profiles (
     id uuid primary key references auth.users(id) on delete cascade,
     username text not null,
@@ -43,6 +88,30 @@ create table if not exists public.rate_limits (
     hits integer not null check (hits > 0)
 );
 
+delete from public.favorites where item_id not in (select id from public.works);
+delete from public.ratings where item_id not in (select id from public.works);
+delete from public.reading_progress where item_id not in (select id from public.works);
+delete from public.chapter_views where item_id not in (select id from public.works);
+
+alter table public.favorites drop constraint if exists favorites_item_id_check;
+alter table public.favorites drop constraint if exists favorites_item_id_fkey;
+alter table public.favorites add constraint favorites_item_id_fkey
+    foreign key (item_id) references public.works(id) on delete cascade;
+alter table public.ratings drop constraint if exists ratings_item_id_check;
+alter table public.ratings drop constraint if exists ratings_item_id_fkey;
+alter table public.ratings add constraint ratings_item_id_fkey
+    foreign key (item_id) references public.works(id) on delete cascade;
+alter table public.reading_progress drop constraint if exists reading_progress_item_id_check;
+alter table public.reading_progress drop constraint if exists reading_progress_item_id_fkey;
+alter table public.reading_progress add constraint reading_progress_item_id_fkey
+    foreign key (item_id) references public.works(id) on delete cascade;
+alter table public.chapter_views drop constraint if exists chapter_views_item_id_check;
+alter table public.chapter_views drop constraint if exists chapter_views_item_id_fkey;
+alter table public.chapter_views add constraint chapter_views_item_id_fkey
+    foreign key (item_id) references public.works(id) on delete cascade;
+
+alter table public.works enable row level security;
+alter table public.chapters enable row level security;
 alter table public.profiles enable row level security;
 alter table public.favorites enable row level security;
 alter table public.ratings enable row level security;
@@ -52,6 +121,8 @@ alter table public.rate_limits enable row level security;
 
 grant select, insert, update, delete on
     public.profiles,
+    public.works,
+    public.chapters,
     public.favorites,
     public.ratings,
     public.reading_progress,

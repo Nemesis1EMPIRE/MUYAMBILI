@@ -1,32 +1,16 @@
-"use strict";
+import { filterItems, normalizeSearchText } from "./search.mjs";
 
-const data = {
-    books: [
-        {
-            id: "b1",
-            title: "Plumes Brûlées",
-            author: "Dr DOOM",
-            genre: "Poésie",
-            cover: "/assets/images/plume.png",
-            description: "Alfred de Musset, Louis Aragon, Albert Camus, Victor Hugo, de grands amoureux de l'amour mais qui ne l'ont jamais connu. Dans leurs écrits, ils présentaient l'amour comme quelque chose de magique entre deux personnes, mais leurs vies...",
-            chapters: [{ title: "Poème" }]
-        },
-        {
-            id: "b2",
-            title: "Étrange sens",
-            author: "Dr DOOM",
-            genre: "Poésie",
-            cover: "/assets/images/DOOM.png",
-            description: "Les sentiments amoureux sont la réaction que DOOM n'a jamais pu comprendre.",
-            chapters: [{ title: "Poème" }]
-        }
-    ],
-    mangas: [],
-    articles: []
-};
+const data = { books: [], mangas: [], articles: [] };
 
 const allItems = () => [...data.books, ...data.mangas, ...data.articles];
 const findItem = id => allItems().find(item => item.id === id);
+
+async function loadWorks() {
+    const result = await api("/api/works");
+    data.books = result.works.filter(work => work.type === "roman");
+    data.mangas = result.works.filter(work => work.type === "manga");
+    data.articles = result.works.filter(work => work.type === "article");
+}
 
 let currentUser = null;
 let currentPageId = "homePage";
@@ -124,7 +108,7 @@ function updateUserInterface() {
 
 function menuLink(label, pageId, iconClass) {
     const link = node("a", "user-menu-item", "");
-    link.href = "#";
+    link.href = routeForPage(pageId);
     link.dataset.page = pageId;
     link.append(icon(iconClass), document.createTextNode(` ${label}`));
     return link;
@@ -333,12 +317,13 @@ async function deleteAccount() {
     }
 }
 
-function openDescription(itemId) {
+function openDescription(itemId, updateHistory = true) {
     const item = findItem(itemId);
     if (!item) return;
     if (currentPageId !== "descriptionPage" && currentPageId !== "readerPage") {
         descriptionOrigin = currentPageId;
     }
+    currentBook = item;
     const cover = document.getElementById("descCover");
     cover.src = item.cover;
     cover.alt = `Couverture de ${item.title}`;
@@ -392,7 +377,7 @@ function openDescription(itemId) {
         });
         content.append(section);
     }
-    showPage("descriptionPage");
+    showPage("descriptionPage", updateHistory);
     loadViews(item.id);
     item.chapters.forEach((_, index) => loadViews(item.id, index));
 }
@@ -504,7 +489,7 @@ function renderList(containerId, items, emptyMessage = "Aucun contenu disponible
 function createCard(item) {
     const card = node("article", "item-card");
     const open = node("a", "card-open");
-    open.href = "#";
+    open.href = `/oeuvre/${encodeURIComponent(item.slug)}`;
     open.dataset.action = "description";
     open.dataset.itemId = item.id;
     const cover = node("img");
@@ -625,9 +610,30 @@ function renderHistory(container) {
     container.append(fragment);
 }
 
-function showPage(pageId) {
+const PAGE_ROUTES = {
+    homePage: "/",
+    booksPage: "/romans",
+    mangaPage: "/mangas",
+    articlesPage: "/articles",
+    libraryPage: "/favoris",
+    contactPage: "/contact",
+    searchPage: "/recherche"
+};
+
+function routeForPage(pageId) {
+    return PAGE_ROUTES[pageId] || "/";
+}
+
+function showPage(pageId, updateHistory = true) {
     const page = document.getElementById(pageId);
     if (!page) return;
+    let route = routeForPage(pageId);
+    if (pageId === "descriptionPage" && currentBook?.slug) {
+        route = `/oeuvre/${encodeURIComponent(currentBook.slug)}`;
+    } else if (pageId === "readerPage" && currentBook?.slug) {
+        route = `/lire/${encodeURIComponent(currentBook.slug)}/${currentChapterIndex + 1}`;
+    }
+    if (updateHistory && location.pathname !== route) history.pushState({}, "", route);
     currentPageId = pageId;
     document.getElementById("userMenu").classList.remove("active");
     document.getElementById("userAvatar").setAttribute("aria-expanded", "false");
@@ -649,9 +655,35 @@ function showPage(pageId) {
     else if (pageId === "searchPage") runSearch(document.getElementById("searchInput").value);
 }
 
+function renderCurrentRoute() {
+    const path = decodeURIComponent(location.pathname).replace(/\/+$/, "") || "/";
+    const pageId = Object.entries(PAGE_ROUTES).find(([, route]) => route === path)?.[0];
+    if (pageId) {
+        showPage(pageId, false);
+        return;
+    }
+    const workRoute = path.match(/^\/oeuvre\/([a-z0-9]+(?:-[a-z0-9]+)*)$/);
+    if (workRoute) {
+        const work = allItems().find(item => item.slug === workRoute[1]);
+        if (work) return openDescription(work.id, false);
+    }
+    const readerRoute = path.match(/^\/lire\/([a-z0-9]+(?:-[a-z0-9]+)*)\/([1-9]\d*)$/);
+    if (readerRoute) {
+        const work = allItems().find(item => item.slug === readerRoute[1]);
+        const chapterIndex = Number(readerRoute[2]) - 1;
+        if (work?.chapters[chapterIndex]) return openChapter(work.id, chapterIndex, false);
+    }
+    if (path === "/connexion" || path === "/inscription") {
+        showPage("homePage", false);
+        showAuthModal(path === "/connexion" ? "login" : "register");
+        return;
+    }
+    showPage("notFoundPage", false);
+}
+
 function runSearch(query) {
-    const normalized = MuyambiliSearch.normalizeSearchText(query);
-    const results = MuyambiliSearch.filterItems(allItems(), query);
+    const normalized = normalizeSearchText(query);
+    const results = filterItems(allItems(), query);
     const container = document.getElementById("searchResults");
     if (results.length) return renderList("searchResults", results);
     const empty = node("div", "empty-state grid-empty");
@@ -662,7 +694,7 @@ function runSearch(query) {
     container.replaceChildren(empty);
 }
 
-async function openChapter(itemId, chapterIndex) {
+async function openChapter(itemId, chapterIndex, updateHistory = true) {
     if (!currentUser) {
         showAuthModal("login");
         showToast("Connectez-vous pour lire.", "warning");
@@ -670,14 +702,14 @@ async function openChapter(itemId, chapterIndex) {
     }
     const item = findItem(itemId);
     if (!item?.chapters[chapterIndex]) return;
-    if (currentPageId !== "descriptionPage") openDescription(itemId);
+    if (currentPageId !== "descriptionPage") openDescription(itemId, false);
 
     currentBook = item;
     currentChapterIndex = chapterIndex;
     document.getElementById("readerTitle").textContent = `${item.title} — ${item.chapters[chapterIndex].title}`;
     const progress = userData.history.find(entry => entry.itemId === itemId && entry.chapterIndex === chapterIndex);
     currentPageNum = progress?.pageNumber || 1;
-    showPage("readerPage");
+    showPage("readerPage", updateHistory);
     await loadPDF(item, chapterIndex);
 }
 
@@ -953,8 +985,11 @@ function handleAction(action, target) {
         case "toggle-favorite": toggleFavorite(target.dataset.itemId); break;
         case "rate-item": rateItem(target.dataset.itemId, Number(target.dataset.rating)); break;
         case "open-chapter": openChapter(target.dataset.itemId, Number(target.dataset.chapterIndex)); break;
-        case "reader-back": showPage("descriptionPage"); break;
-        case "description-back": showPage(descriptionOrigin); break;
+        case "reader-back": history.back(); break;
+        case "description-back":
+            if (history.length > 1) history.back();
+            else showPage(descriptionOrigin);
+            break;
         case "previous-page": prevPage(); break;
         case "next-page": nextPage(); break;
         case "zoom-in": zoomIn(); break;
@@ -971,7 +1006,7 @@ function handleAction(action, target) {
     }
 }
 
-function init() {
+async function init() {
     let savedTheme = null;
     try {
         localStorage.removeItem("muyambili_users");
@@ -985,9 +1020,16 @@ function init() {
     }
     updateThemeIcon();
     updateUserInterface();
-    showPage("homePage");
-    loadCurrentUser();
+    try {
+        await loadWorks();
+    } catch (error) {
+        console.error("Chargement du catalogue impossible:", error.message);
+        showToast(error.message, "error");
+    }
+    await loadCurrentUser();
+    renderCurrentRoute();
     initCarousel();
+    window.addEventListener("popstate", renderCurrentRoute);
 
     const hash = new URLSearchParams(location.hash.slice(1));
     if (hash.get("type") === "recovery" && hash.get("access_token")) {
@@ -1124,4 +1166,7 @@ function updateThemeIcon() {
     });
 }
 
-init();
+init().catch(error => {
+    console.error("Initialisation de MUYAMBILI impossible:", error);
+    showToast("Le site n'a pas pu être initialisé. Actualisez la page.", "error");
+});

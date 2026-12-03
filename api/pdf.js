@@ -1,5 +1,5 @@
 const { authenticatedUser, config, method, numericValue, respond, serviceRequest } = require("../lib/backend");
-const { getChapter } = require("../lib/catalog");
+const { getPublishedChapter } = require("../lib/catalog");
 
 module.exports = async function handler(req, res) {
     if (!method(req, res, ["GET"])) return;
@@ -9,11 +9,11 @@ module.exports = async function handler(req, res) {
 
         const itemId = req.query?.itemId;
         const chapterIndex = numericValue(req.query?.chapter);
-        const chapter = chapterIndex === null ? null : getChapter(itemId, chapterIndex);
+        const chapter = chapterIndex === null ? null : await getPublishedChapter(itemId, chapterIndex);
         if (!chapter) return respond(res, 404, { error: "Chapitre introuvable." });
 
         const signed = await serviceRequest(
-            `/storage/v1/object/sign/muyambili-pdfs/${chapter.storagePath}`,
+            `/storage/v1/object/sign/muyambili-pdfs/${chapter.storage_path}`,
             { method: "POST", body: JSON.stringify({ expiresIn: 300 }) }
         );
         const { url: supabaseUrl } = config();
