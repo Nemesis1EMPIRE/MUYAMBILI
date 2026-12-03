@@ -1,0 +1,64 @@
+Tu es un développeur full-stack senior (sécurité, UX, accessibilité, SEO, performance). Tu dois améliorer entièrement MUYAMBILI (https://muyambili.vercel.app/), plateforme de lecture en ligne en français (romans, mangas, articles, poésie), basée à Akanda, Gabon, déployée sur Vercel. Public : lecteurs gabonais et africains francophones, surtout sur mobile, avec connexion parfois lente.
+
+## ÉTAT ACTUEL DU PROJET (déjà analysé)
+Tout le site est dans UN SEUL fichier index.html (~2 650 lignes : CSS + HTML + JS inline), sans backend.
+- Stack : HTML/CSS/JS vanilla, Font Awesome 6.4 et PDF.js 3.4.120 via cdnjs, données en dur dans un objet `data` (books, mangas, articles), assets dans /assets/images/ (plume.png, plume.pdf, DOOM.png, M.pdf).
+- Pages SPA gérées par showPage() : homePage, booksPage, mangaPage, articlesPage, libraryPage (favoris + historique), descriptionPage, readerPage (PDF), contactPage, searchPage.
+- Fonctions existantes à CONSERVER : mode clair/sombre, splash, hero carousel, toasts, recherche instantanée, favoris, notes 1-5 étoiles, historique de lecture, compteur de vues, lecteur PDF avec zoom/ajustement largeur, formulaire de contact, identité visuelle (palette beige/brun : --primary #d4b896, --accent #a78a6f, --dark #5d4037).
+
+## PROBLÈMES À CORRIGER (priorité décroissante)
+
+### P0 — Sécurité (bloquant)
+1. Les mots de passe sont stockés avec btoa() (Base64, pas du chiffrement) dans localStorage ('muyambili_users') avec tous les comptes. Remplace par un vrai backend d'authentification (mots de passe hachés avec bcrypt/argon2, sessions par cookie httpOnly/Secure/SameSite ou JWT court + refresh). Supprime totalement le stockage des comptes et mots de passe côté client.
+2. L'état de connexion (currentUser) est modifiable dans le localStorage : la protection « connectez-vous pour lire » est contournable et les PDF sont publics. Protège l'accès aux PDF côté serveur (URL signées à durée limitée ou route authentifiée), et vérifie l'authentification côté serveur sur chaque action (favoris, notes, historique).
+3. Failles XSS : innerHTML avec des données non échappées (pseudo, email, titres, toasts, menu utilisateur, historique). Remplace par textContent / création d'éléments DOM, ou échappe systématiquement ; ajoute une CSP stricte.
+4. Supprime le script « protection contre l'inspection » (blocage clic droit, F12, Ctrl+U) : inefficace, nuit à l'accessibilité et à la confiance.
+5. Le formulaire de contact affiche « Message envoyé » sans rien envoyer. Implémente un vrai envoi (route serverless Vercel + Resend/Nodemailer vers contact@muyambili.com), validation côté serveur, anti-spam (honeypot + limitation de débit), et n'affiche le succès qu'après confirmation réelle.
+6. Ajoute : validation serveur de tous les champs, limitation de tentatives de connexion, vérification d'email, récupération de mot de passe, suppression de compte, en-têtes de sécurité (CSP, HSTS, X-Content-Type-Options, Referrer-Policy) via vercel.json.
+
+### P0 — Bugs fonctionnels
+7. toggleFavorite() et rateItem() utilisent la variable globale `event` : passe `event` en paramètre ou utilise des listeners délégués.
+8. renderList() fait `container.innerHTML +=` dans une boucle : construis la liste en une fois (fragment/template) pour éviter lenteur et perte de listeners.
+9. Lecteur PDF : (a) `container.innerHTML = ''` détruit #pdfLoading, donc le chargement ne s'affiche plus pour le 2e PDF et pageCount peut rester à 0 ; (b) pdfProgressBar et pdfLoadingText ne sont jamais mis à jour (utilise loadingTask.onProgress) ; (c) le message d'erreur cite en dur « assets/images/plume.pdf » ; (d) downloadPDF() télécharge toujours le chapitre 1 de 'b1' quel que soit le livre ouvert : utilise l'œuvre et le chapitre courants ; (e) pas de reprise à la dernière page lue ni de saut à une page précise ; (f) annule les rendus concurrents (renderTask.cancel) quand on change vite de page.
+10. Les favoris ne montrent que data.books : inclus mangas et articles.
+11. Le bouton « Retour » du lecteur renvoie toujours à la description et la page description n'a pas de retour vers la liste d'origine : gère un vrai historique de navigation.
+12. Les œuvres placeholder (« Bientôt disponible », « À venir ») apparaissent comme de vraies cartes et utilisent picsum.photos (images aléatoires externes) : remplace-les par un état vide propre (« Les mangas arrivent bientôt ») avec un visuel local, et retire picsum. Corrige « Ètrange sens » → « Étrange sens ». La 2e/3e slide du hero « À venir / Prochainement » doivent soit mettre en avant de vraies œuvres (ex. « Étrange sens »), soit être retirées.
+13. Les « vues » sont stockées par utilisateur (donc fausses) : compte les vues globales côté serveur (1 vue par utilisateur et par chapitre).
+14. Carousel : ajoute swipe tactile, navigation clavier, pause quand l'onglet est caché ou au focus, respect de prefers-reduced-motion.
+
+### P1 — Architecture
+15. Sépare le monolithe : index.html + /css + /js (modules ES) ou, de préférence, migre vers Next.js ou Vite + framework léger (garde le design). Données des œuvres dans une base (Supabase/Neon/Vercel Postgres) ou au minimum un fichier JSON/API, avec modèle : Œuvre (id, slug, type, titre, auteur, genre, couverture, description, statut), Chapitre (œuvre, titre, ordre, fichier PDF), Utilisateur, Favori, Note, Historique/Progression, Vue.
+16. Vrai routing avec URL propres et bouton retour du navigateur fonctionnel : /, /romans, /mangas, /articles, /oeuvre/[slug], /lire/[slug]/[chapitre], /favoris, /contact, /recherche, /connexion, /inscription, /mentions-legales, /confidentialite + page 404.
+17. Back-office réservé admin : ajouter/modifier/supprimer œuvres et chapitres, upload couverture + PDF, statut publié/brouillon.
+
+### P1 — UX et fonctionnalités
+18. Filtres (genre, type, statut), tri (récent, populaire, A-Z, mieux noté), pagination ou chargement progressif ; recherche avec debounce, sans accents, avec suggestions.
+19. Page œuvre : couverture, résumé, auteur, genre, note moyenne, nombre de lecteurs, bouton « Commencer / Continuer la lecture », œuvres similaires.
+20. Lecteur : progression en barre, mode plein écran, thèmes de lecture (clair/sombre/sépia), navigation clavier (flèches) et gestes tactiles, défilement continu en option, pré-chargement de la page suivante, bouton « Télécharger » désactivable par œuvre.
+21. Navigation mobile : la sidebar fixe de 250 px doit devenir un menu burger ou une barre de navigation inférieure ; vérifie tous les breakpoints de 320 px à 1920 px.
+22. Supprime le délai artificiel du splash screen (1 s) : n'affiche le splash que pendant le vrai chargement, ou retire-le.
+23. L'avatar affiche « V » pour Visiteur : remplace par une icône utilisateur et un libellé clair ; page profil (modifier pseudo/email/mot de passe).
+24. Section « Continuer la lecture » sur l'accueil pour les utilisateurs connectés.
+
+### P1 — SEO et partage
+25. Contenu indexable : rendu serveur ou pré-rendu (SSG), balises sémantiques (header, nav, main, article, footer), meta description et Open Graph / Twitter Card par page, favicon + icônes, canonical, sitemap.xml, robots.txt, JSON-LD (Book/Article/Organization/BreadcrumbList). Conserve la balise google-site-verification existante.
+
+### P1 — Performance et PWA
+26. Scripts externes en `defer`, PDF.js chargé à la demande uniquement à l'ouverture du lecteur ; polices et icônes allégées (remplace Font Awesome complet par des SVG ou un sous-ensemble) ; images en WebP/AVIF avec dimensions et lazy loading ; mise en cache. Objectif Lighthouse ≥ 90 partout sur mobile.
+27. PWA : manifest, service worker, installation sur l'écran d'accueil, lecture hors-ligne des chapitres déjà ouverts.
+
+### P1 — Accessibilité (WCAG 2.2 AA)
+28. Les cartes cliquables sont des <div onclick> : remplace par des <a>/<button> focusables. Ajoute aria-label sur tous les boutons-icônes (favoris, thème, carousel, zoom), role="dialog" + aria-modal + piège de focus + fermeture par Échap pour la modale d'authentification, étoiles de notation accessibles (radio/boutons avec libellés), annonces aria-live pour les toasts et erreurs, contrastes conformes dans les deux thèmes, focus visible, respect de prefers-reduced-motion.
+
+### P2 — Légal et confiance
+29. Pages Mentions légales et Politique de confidentialité (contexte gabonais + RGPD), bannière de consentement si traceurs, pied de page complet (liens, réseaux sociaux, coordonnées : Amissa, Akanda, Gabon ; +241 74 67 58 14 ; contact@muyambili.com). Recommande et documente la configuration d'un domaine personnalisé muyambili.com cohérent avec l'email.
+30. Statistiques anonymisées (Vercel Analytics ou Plausible).
+
+## MÉTHODE DE TRAVAIL
+- Avant de coder, relis tout index.html, confirme ce rapport et propose un plan par phases : (1) correctifs de sécurité et bugs P0 ; (2) refonte d'architecture + backend ; (3) UX, lecteur, back-office ; (4) SEO, perf, PWA, accessibilité ; (5) légal et finitions.
+- Ne casse aucune fonctionnalité existante ; garde le design et la palette actuels, en les améliorant.
+- Code propre et commenté en français, TypeScript si migration, gestion d'erreurs systématique, secrets dans les variables d'environnement Vercel (jamais dans le code).
+- Commits atomiques avec messages clairs ; tests pour auth, lecteur et recherche ; README complet (installation, variables d'environnement, déploiement Vercel).
+- À la fin de chaque phase : résume ce qui est fait, ce qui reste et comment tester. Si plusieurs options d'architecture sont valables, expose brièvement les compromis puis choisis la plus simple et maintenable.
+
+Commence par confirmer l'audit et proposer le plan détaillé de la Phase 1, puis attends ma validation avant de modifier le code.
