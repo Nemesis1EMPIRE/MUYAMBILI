@@ -1,0 +1,6 @@
+assets/images/*.pdf
+private-assets/
+pages/
+inddex.html
+js/auth.js
+js/supabase.js
